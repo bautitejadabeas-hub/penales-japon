@@ -2,399 +2,1528 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-
-<title>Samurai Blue Penales</title>
-
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>⚽ Japón vs Bot - Mini Fútbol</title>
 <style>
+  /* ===================== RESET & BASE ===================== */
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; user-select:none; -webkit-user-select:none; touch-action:none; }
+  html,body{
+    width:100%; height:100%; overflow:hidden; background:#0a0f1c;
+    font-family:'Segoe UI', Arial, sans-serif;
+  }
+  #gameContainer{ position:relative; width:100vw; height:100vh; overflow:hidden; background:#0a0f1c; }
+  canvas{ display:block; position:absolute; top:0; left:0; }
 
-body{
-margin:0;
-font-family:Arial,sans-serif;
-background:#111;
-color:white;
-text-align:center;
-overflow:hidden;
-}
+  /* ===================== HUD ===================== */
+  #hud{
+    position:absolute; top:0; left:0; width:100%;
+    display:flex; justify-content:center; align-items:flex-start;
+    padding-top: max(10px, env(safe-area-inset-top));
+    pointer-events:none; z-index:10;
+  }
+  #scoreboard{
+    background:linear-gradient(180deg,#1c2436,#111726);
+    border:2px solid #3a4a6b;
+    border-radius:16px;
+    padding:8px 18px;
+    display:flex; align-items:center; gap:10px;
+    box-shadow:0 6px 18px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.08);
+    color:#fff; font-weight:700; font-size:18px;
+    letter-spacing:0.5px;
+  }
+  #scoreboard .team{ display:flex; align-items:center; gap:6px; }
+  #scoreboard .score{
+    background:#0d1220; border-radius:8px; padding:3px 10px;
+    min-width:28px; text-align:center; color:#ffd94a;
+    font-size:20px; text-shadow:0 0 6px rgba(255,217,74,0.5);
+  }
+  #timerBox{
+    position:absolute; top:calc(max(10px, env(safe-area-inset-top)) + 4px); left:12px;
+    background:rgba(10,15,28,0.75); border:2px solid #3a4a6b;
+    border-radius:12px; padding:6px 12px; color:#fff; font-weight:700;
+    font-size:15px; z-index:10; box-shadow:0 4px 10px rgba(0,0,0,0.4);
+  }
+  #timerBox.warn{ color:#ff5c5c; animation:pulse 1s infinite; }
+  @keyframes pulse{ 0%,100%{opacity:1;} 50%{opacity:0.4;} }
 
-h1{
-margin:10px;
-text-shadow:0 0 10px #00aaff;
-}
+  #diffBox{
+    position:absolute; top:calc(max(10px, env(safe-area-inset-top)) + 4px); right:12px;
+    background:rgba(10,15,28,0.75); border:2px solid #3a4a6b;
+    border-radius:12px; padding:6px 10px; color:#9fd3ff; font-weight:700;
+    font-size:12px; z-index:10; box-shadow:0 4px 10px rgba(0,0,0,0.4);
+  }
 
-/* MARCADOR */
-#marcadorTV{
-background:#001f54;
-padding:10px;
-font-size:22px;
-font-weight:bold;
-box-shadow:0 0 15px #00aaff;
-}
+  #pauseBtn{
+    position:absolute; top:calc(max(10px, env(safe-area-inset-top)) + 46px); left:12px;
+    background:rgba(10,15,28,0.75); border:2px solid #3a4a6b; color:#fff;
+    border-radius:12px; width:34px; height:34px; font-size:16px;
+    z-index:10; box-shadow:0 4px 10px rgba(0,0,0,0.4);
+  }
 
-/* ESTADIO MEJORADO */
-#estadio{
-height:80vh;
-position:relative;
-overflow:hidden;
+  #pauseScreen{
+    position:absolute; inset:0; background:rgba(5,8,16,0.92);
+    display:none; align-items:center; justify-content:center; flex-direction:column;
+    z-index:55; text-align:center; padding:20px;
+  }
+  #pauseScreen.show{ display:flex; }
+  #pauseScreen h2{ font-size:28px; margin-bottom:24px; }
+  #pauseScreen button{
+    display:block; width:220px; margin:8px auto; font-weight:800; font-size:16px;
+    padding:14px 0; border-radius:24px; border:none; box-shadow:0 6px 16px rgba(0,0,0,0.5);
+  }
+  #resumeBtn{ background:linear-gradient(180deg,#2ecc71,#1c9b52); color:#fff; }
+  #pauseMenuBtn{ background:none; border:2px solid rgba(255,255,255,0.3); color:#b9c3d6; }
 
-background:
-linear-gradient(to bottom, rgba(255,255,255,.08), transparent 40%),
-repeating-linear-gradient(
-90deg,
-#2f9e44 0px,
-#2f9e44 40px,
-#37b24d 40px,
-#37b24d 80px
-);
-}
+  /* ===================== CONTROLS ===================== */
+  #joystickZone{
+    position:absolute; left:0; bottom:0; width:45%; height:50%;
+    z-index:20;
+  }
+  #joyBase{
+    position:absolute; width:110px; height:110px; border-radius:50%;
+    background:radial-gradient(circle at 35% 30%, rgba(255,255,255,0.22), rgba(255,255,255,0.04));
+    border:3px solid rgba(255,255,255,0.5);
+    display:block; box-shadow:0 4px 12px rgba(0,0,0,0.35);
+    opacity:0.55; transition:opacity 0.15s, transform 0.15s;
+  }
+  #joyBase.active{
+    opacity:1; transform:scale(1.05);
+    border-color:rgba(255,217,74,0.85);
+  }
+  #joyBase::after{
+    content:''; position:absolute; inset:8px; border-radius:50%;
+    border:2px dashed rgba(255,255,255,0.25);
+  }
+  #joyKnob{
+    position:absolute; width:50px; height:50px; border-radius:50%;
+    background:radial-gradient(circle at 35% 30%, #ffffff, #b9c3d6);
+    box-shadow:0 3px 8px rgba(0,0,0,0.5);
+    left:30px; top:30px;
+    transition:box-shadow 0.15s;
+  }
+  #joyBase.active #joyKnob{
+    box-shadow:0 3px 10px rgba(0,0,0,0.6), 0 0 14px rgba(255,217,74,0.6);
+  }
+  #kickBtn{
+    position:absolute; right: max(24px, env(safe-area-inset-right));
+    bottom: max(30px, env(safe-area-inset-bottom));
+    width:90px; height:90px; border-radius:50%;
+    background:radial-gradient(circle at 35% 30%, #ff6b5c, #c8271a);
+    border:3px solid #ffb3a8;
+    color:#fff; font-weight:800; font-size:15px;
+    display:flex; align-items:center; justify-content:center;
+    box-shadow:0 6px 14px rgba(0,0,0,0.5), inset 0 2px 4px rgba(255,255,255,0.3);
+    z-index:20; text-shadow:0 1px 2px rgba(0,0,0,0.4);
+  }
+  #kickBtn.active{ transform:scale(0.9); filter:brightness(1.2); }
 
-/* TRIBUNA */
-#tribuna{
-height:110px;
-background:#222;
-display:flex;
-justify-content:center;
-gap:8px;
-padding-top:15px;
-overflow:hidden;
-}
+  /* ===================== GOAL TEXT ===================== */
+  #goalText{
+    position:absolute; top:38%; left:50%; transform:translate(-50%,-50%) scale(0.3);
+    font-size:16vw; font-weight:900; color:#ffd94a;
+    -webkit-text-stroke:2px #d1000a;
+    text-shadow: 0 0 20px rgba(255,217,74,0.8), 0 0 40px rgba(255,80,0,0.6);
+    opacity:0; pointer-events:none; z-index:30;
+    font-family:'Arial Black', Arial, sans-serif;
+    letter-spacing:2px;
+  }
+  #goalText.show{ animation:goalPop 1.6s ease-out forwards; }
+  @keyframes goalPop{
+    0%{ opacity:0; transform:translate(-50%,-50%) scale(0.2) rotate(-8deg); }
+    15%{ opacity:1; transform:translate(-50%,-50%) scale(1.15) rotate(3deg); }
+    30%{ transform:translate(-50%,-50%) scale(1) rotate(0deg); }
+    80%{ opacity:1; transform:translate(-50%,-50%) scale(1) rotate(0deg); }
+    100%{ opacity:0; transform:translate(-50%,-50%) scale(1.3) rotate(0deg); }
+  }
 
-.persona{
-width:22px;
-height:22px;
-background:#222;
-border-radius:50%;
-position:relative;
-}
+  /* ===================== END SCREEN ===================== */
+  #endScreen{
+    position:absolute; inset:0; background:rgba(5,8,16,0.92);
+    display:none; align-items:center; justify-content:center; flex-direction:column;
+    z-index:40; text-align:center; padding:20px;
+  }
+  #endScreen.show{ display:flex; }
+  #endTitle{
+    font-size:38px; font-weight:900; margin-bottom:10px;
+    text-shadow:0 0 20px rgba(255,255,255,0.4);
+  }
+  #endSub{ color:#b9c3d6; font-size:16px; margin-bottom:26px; }
+  #restartBtn{
+    background:linear-gradient(180deg,#2ecc71,#1c9b52);
+    border:none; color:#fff; font-weight:800; font-size:18px;
+    padding:14px 34px; border-radius:30px; box-shadow:0 6px 16px rgba(0,0,0,0.5);
+  }
 
-.persona:after{
-content:"";
-position:absolute;
-top:20px;
-left:-6px;
-width:34px;
-height:35px;
-background:#0d47a1;
-border-radius:10px;
-}
+  /* ===================== START OVERLAY ===================== */
+  #startScreen{
+    position:absolute; inset:0; background:linear-gradient(160deg,#0d1a33,#091120);
+    display:none; align-items:center; justify-content:center; flex-direction:column;
+    z-index:50; text-align:center; padding:20px;
+  }
+  #startScreen.show{ display:flex; }
+  #startScreen h1{ color:#fff; font-size:30px; margin-bottom:6px; }
+  #startScreen p{ color:#9fb0cc; font-size:14px; margin-bottom:26px; max-width:280px; }
+  #startBtn{
+    background:linear-gradient(180deg,#ffd94a,#f0a500);
+    border:none; color:#3a2400; font-weight:900; font-size:19px;
+    padding:16px 40px; border-radius:30px; box-shadow:0 6px 18px rgba(0,0,0,0.5);
+  }
 
-.persona:before{
-content:"🇯🇵";
-position:absolute;
-top:-18px;
-left:-3px;
-font-size:14px;
-animation:bandera .6s infinite alternate;
-}
+  /* ===================== MENÚ PRINCIPAL ===================== */
+  #mainMenu{
+    position:absolute; inset:0; background:linear-gradient(160deg,#0d1a33,#091120);
+    display:flex; align-items:center; justify-content:center; flex-direction:column;
+    z-index:60; text-align:center; padding:20px;
+  }
+  #mainMenu.hide{ display:none; }
+  #mainMenu h1{ color:#fff; font-size:32px; margin-bottom:6px; }
+  #mainMenu p{ color:#9fb0cc; font-size:14px; margin-bottom:30px; }
+  #modeSelect{ display:flex; gap:16px; flex-wrap:wrap; justify-content:center; }
+  .modeBtn{
+    display:flex; flex-direction:column; align-items:center; gap:6px;
+    background:linear-gradient(180deg,#233150,#182238);
+    border:2px solid #3a4a6b; color:#fff;
+    padding:22px 26px; border-radius:20px; min-width:130px;
+    box-shadow:0 6px 16px rgba(0,0,0,0.45);
+    font-weight:800; font-size:16px;
+  }
+  .modeBtn .emoji{ font-size:40px; }
+  .modeBtn.mode-match{ border-color:#2ecc71; }
+  .modeBtn.mode-penalty{ border-color:#5cb8ff; }
+  .modeBtn:active{ transform:scale(0.95); }
 
-@keyframes bandera{
-from{transform:rotate(-8deg);}
-to{transform:rotate(8deg);}
-}
+  /* ===================== SELECTOR DE DIFICULTAD ===================== */
+  #diffSelect{
+    display:flex; gap:12px; flex-wrap:wrap; justify-content:center;
+  }
+  .diffBtn{
+    display:flex; flex-direction:column; align-items:center; gap:2px;
+    background:linear-gradient(180deg,#233150,#182238);
+    border:2px solid #3a4a6b; color:#fff;
+    padding:14px 18px; border-radius:16px; min-width:92px;
+    box-shadow:0 4px 12px rgba(0,0,0,0.4);
+    font-weight:800; font-size:14px;
+  }
+  .diffBtn .emoji{ font-size:26px; }
+  .diffBtn.easy{ border-color:#3ecf6a; }
+  .diffBtn.normal{ border-color:#ffd94a; }
+  .diffBtn.hard{ border-color:#ff5c5c; }
+  .diffBtn:active{ transform:scale(0.94); }
+  #backToMenuBtn{
+    margin-top:22px; background:none; border:2px solid rgba(255,255,255,0.3);
+    color:#b9c3d6; font-weight:700; font-size:13px;
+    padding:8px 18px; border-radius:20px;
+  }
 
-.golTribuna{
-animation:festejo .25s infinite;
-}
-
-@keyframes festejo{
-50%{transform:translateY(-8px);}
-}
-
-/* LINEAS */
-#linea{
-position:absolute;
-bottom:0;
-left:5%;
-width:90%;
-height:65%;
-border:3px solid rgba(255,255,255,.6);
-}
-
-#area{
-position:absolute;
-bottom:0;
-left:25%;
-width:50%;
-height:25%;
-border:3px solid rgba(255,255,255,.8);
-border-bottom:none;
-}
-
-/* ARCO MEJORADO 3D */
-#arco{
-position:absolute;
-top:110px;
-left:50%;
-transform:translateX(-50%);
-width:340px;
-height:180px;
-
-/* estructura */
-border:6px solid white;
-border-bottom:none;
-border-radius:25px 25px 0 0;
-
-/* sombra realista */
-box-shadow:
-0 10px 0 #dcdcdc,
-0 25px 45px rgba(0,0,0,.6);
-
-/* red */
-background:
-repeating-linear-gradient(
-90deg,
-rgba(255,255,255,.18) 0px,
-rgba(255,255,255,.18) 2px,
-transparent 2px,
-transparent 14px
-),
-repeating-linear-gradient(
-0deg,
-rgba(255,255,255,.12) 0px,
-rgba(255,255,255,.12) 2px,
-transparent 2px,
-transparent 14px
-);
-}
-
-/* POSTES */
-.poste{
-position:absolute;
-top:-10px;
-width:10px;
-height:190px;
-background:white;
-border-radius:6px;
-box-shadow:0 0 10px rgba(255,255,255,.6);
-}
-
-.poste.izq{left:0;}
-.poste.der{right:0;}
-
-/* ARQUERO */
-#arquero{
-position:absolute;
-bottom:0;
-left:50%;
-transform:translateX(-50%);
-width:45px;
-height:90px;
-transition:.5s;
-}
-
-.cabeza{
-width:30px;
-height:30px;
-background:#d89b6b;
-border-radius:50%;
-margin:auto;
-}
-
-.cuerpo{
-width:45px;
-height:45px;
-background:#ffd600;
-border-radius:12px;
-box-shadow:0 0 10px gold;
-}
-
-.brazo1,.brazo2{
-position:absolute;
-top:35px;
-width:35px;
-height:10px;
-background:white;
-}
-
-.brazo1{left:-25px;transform:rotate(-35deg);}
-.brazo2{right:-25px;transform:rotate(35deg);}
-
-.piernas{height:25px;background:#111;}
-
-/* ANIMACIONES ARQUERO */
-.tiroIzq{animation:saltoIzq .6s forwards;}
-.tiroDer{animation:saltoDer .6s forwards;}
-.tiroCentro{animation:saltoCentro .6s forwards;}
-
-@keyframes saltoIzq{
-100%{transform:translateX(-90px) rotate(-20deg);}
-}
-
-@keyframes saltoDer{
-100%{transform:translateX(90px) rotate(20deg);}
-}
-
-@keyframes saltoCentro{
-50%{transform:translateY(-25px);}
-}
-
-/* PELOTA */
-#pelota{
-position:absolute;
-bottom:70px;
-left:50%;
-font-size:40px;
-transition:.8s;
-filter:drop-shadow(0 0 10px white);
-}
-
-.girar{transform:rotate(720deg);}
-
-/* MENSAJE */
-#mensaje{
-position:absolute;
-bottom:15px;
-width:100%;
-font-size:28px;
-font-weight:bold;
-text-shadow:0 0 10px white;
-}
-
-/* ZOOM GOL */
-.zoom{animation:zoomGol .8s;}
-
-@keyframes zoomGol{
-50%{transform:scale(1.05);}
-}
-
+  /* ===================== MODO PENALES ===================== */
+  #penaltyMode{
+    position:absolute; inset:0; z-index:45; display:none;
+    background:#0a0f1c; font-family:'Segoe UI', Arial, sans-serif; color:#fff; text-align:center;
+    flex-direction:column;
+  }
+  #penaltyMode.show{ display:flex; }
+  #penaltyMode h1{
+    font-size:19px; padding:10px max(10px, env(safe-area-inset-top)) 8px; margin:0;
+    background:linear-gradient(180deg,#12213f,#0a0f1c);
+    text-shadow:0 2px 6px rgba(0,0,0,0.5);
+  }
+  #penEstadio{
+    flex:1; position:relative; overflow:hidden;
+    background:
+      repeating-linear-gradient(
+        90deg,
+        #2fa84f 0px, #2fa84f 45px,
+        #279244 45px, #279244 90px
+      );
+  }
+  #penTribuna{
+    height:64px; display:flex; align-items:flex-start; justify-content:center;
+    gap:10px; padding-top:10px; position:relative; overflow:hidden;
+    background:linear-gradient(180deg,#2b2f42,#1a1d29);
+    border-bottom:3px solid rgba(255,255,255,0.15);
+  }
+  #penaltyMode .persona{
+    width:16px; height:16px; border-radius:50%; position:relative; flex-shrink:0;
+  }
+  #penaltyMode .persona:nth-child(7n+1){ background:#ffcc00; }
+  #penaltyMode .persona:nth-child(7n+2){ background:#ff5c5c; }
+  #penaltyMode .persona:nth-child(7n+3){ background:#5cb8ff; }
+  #penaltyMode .persona:nth-child(7n+4){ background:#ffffff; }
+  #penaltyMode .persona:nth-child(7n+5){ background:#8affc1; }
+  #penaltyMode .persona:nth-child(7n+6){ background:#ff8ac1; }
+  #penaltyMode .persona:nth-child(7n+7){ background:#c9c9c9; }
+  #penaltyMode .flagMini{
+    width:16px; height:11px; background:#fff; position:relative; flex-shrink:0;
+    box-shadow:0 0 0 1px rgba(0,0,0,0.25); margin-top:2px;
+  }
+  #penaltyMode .flagMini:after{
+    content:''; position:absolute; inset:0; margin:auto; width:6px; height:6px;
+    background:#bc002d; border-radius:50%;
+  }
+  #penLinea{
+    position:absolute; bottom:0; left:5%; width:90%; height:65%;
+    border:3px solid rgba(255,255,255,0.9);
+  }
+  #penArea{
+    position:absolute; bottom:0; left:25%; width:50%; height:25%;
+    border:3px solid rgba(255,255,255,0.9); border-bottom:none;
+  }
+  #penSpot{
+    position:absolute; bottom:26%; left:50%; transform:translateX(-50%);
+    width:8px; height:8px; border-radius:50%; background:rgba(255,255,255,0.9);
+  }
+  #penArco{
+    position:absolute; top:14%; left:50%; transform:translateX(-50%);
+    width:270px; height:140px; border:5px solid #ffffff;
+    background:rgba(255,255,255,0.06);
+    box-shadow:0 6px 16px rgba(0,0,0,0.35), inset 0 0 20px rgba(0,0,0,0.15);
+  }
+  #penArco::after{
+    /* Red del arco simulada con líneas repetidas */
+    content:''; position:absolute; inset:0; pointer-events:none;
+    background:
+      repeating-linear-gradient(0deg, rgba(255,255,255,0.5) 0 1px, transparent 1px 11px),
+      repeating-linear-gradient(90deg, rgba(255,255,255,0.5) 0 1px, transparent 1px 11px);
+    opacity:0.6;
+  }
+  #penArqueroShadow{
+    position:absolute; bottom:-4px; left:95px; width:65px; height:16px;
+    background:rgba(0,0,0,0.35); border-radius:50%; filter:blur(2px);
+  }
+  #penArquero{
+    position:absolute; bottom:0; left:115px; width:45px; height:90px;
+    transition:.5s; transform-origin:center bottom; z-index:2;
+  }
+  #penArquero .cabeza{
+    width:28px; height:28px; background:radial-gradient(circle at 35% 30%, #f0b587, #d89b6b);
+    border-radius:50%; margin:auto; box-shadow:0 2px 4px rgba(0,0,0,0.3);
+  }
+  #penArquero .cuerpo{
+    width:45px; height:45px; border-radius:12px;
+    background:linear-gradient(160deg,#2a6fd6,#123a7a);
+    box-shadow:0 3px 6px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.2);
+  }
+  #penArquero .brazo1, #penArquero .brazo2{
+    position:absolute; top:35px; width:35px; height:10px; border-radius:6px;
+    background:linear-gradient(90deg,#d89b6b,#c98a58);
+  }
+  #penArquero .brazo1{ left:-25px; transform:rotate(-35deg); }
+  #penArquero .brazo2{ right:-25px; transform:rotate(35deg); }
+  #penArquero .piernas{ height:25px; background:#0d1a33; border-radius:0 0 8px 8px; }
+  .penTiroIzq{ animation:penSaltoIzq .6s forwards; }
+  .penTiroDer{ animation:penSaltoDer .6s forwards; }
+  .penTiroCentro{ animation:penSaltoCentro .6s forwards; }
+  @keyframes penSaltoIzq{
+    50%{ transform:translateX(-100px) rotate(-35deg); }
+    100%{ transform:translateX(-80px) rotate(-20deg); }
+  }
+  @keyframes penSaltoDer{
+    50%{ transform:translateX(100px) rotate(35deg); }
+    100%{ transform:translateX(80px) rotate(20deg); }
+  }
+  @keyframes penSaltoCentro{
+    50%{ transform:translateY(-20px); }
+    100%{ transform:translateY(0); }
+  }
+  #penPelota{
+    position:absolute; bottom:70px; left:50%; font-size:35px; transition:.7s;
+    filter:drop-shadow(0 4px 4px rgba(0,0,0,0.5)); z-index:3;
+  }
+  #penPelota.penSpin{ animation:penSpin 0.6s linear; }
+  @keyframes penSpin{ from{ transform:translateX(-50%) rotate(0deg); } to{ transform:translateX(-50%) rotate(360deg); } }
+  #penMensaje{
+    position:absolute; bottom:16px; left:50%; transform:translateX(-50%) scale(0.85);
+    font-size:22px; font-weight:900; white-space:nowrap;
+    background:rgba(10,15,28,0.55); padding:8px 20px; border-radius:20px;
+    text-shadow:0 2px 6px rgba(0,0,0,0.6); border:1px solid rgba(255,255,255,0.15);
+    transition:transform 0.25s;
+  }
+  #penMensaje.pop{ transform:translateX(-50%) scale(1.08); }
+  #penScoreBar{
+    position:absolute; top:max(10px, env(safe-area-inset-top)); left:50%;
+    transform:translateX(-50%);
+    background:linear-gradient(180deg,#1c2436,#111726);
+    border:2px solid #3a4a6b; border-radius:16px; padding:7px 16px;
+    font-weight:700; font-size:14px; box-shadow:0 6px 16px rgba(0,0,0,0.45);
+    z-index:6; white-space:nowrap;
+  }
+  #penScoreBar .val{ color:#ffd94a; font-weight:900; }
+  #penBackBtn{
+    position:absolute; top:calc(max(8px, env(safe-area-inset-top)) + 2px); left:10px;
+    background:rgba(10,15,28,0.75); border:2px solid #3a4a6b; color:#fff;
+    font-weight:700; font-size:13px; padding:6px 12px; border-radius:14px; z-index:6;
+  }
 </style>
 </head>
-
 <body>
+<div id="gameContainer">
+  <canvas id="gameCanvas"></canvas>
 
-<h1>🇯🇵 SAMURAI BLUE - PENALES ⚽</h1>
+  <!-- HUD -->
+  <div id="hud">
+    <div id="scoreboard">
+      <div class="team">🇯🇵 Japón</div>
+      <div class="score" id="scoreJP">0</div>
+      <span>-</span>
+      <div class="score" id="scoreBOT">0</div>
+      <div class="team">Bot 🤖</div>
+    </div>
+  </div>
+  <div id="timerBox">⏱ 1:30</div>
+  <div id="diffBox">Normal · Nivel 1</div>
+  <button id="pauseBtn">⏸️</button>
 
-<div id="marcadorTV">
-⚽ Goles: <span id="goles">0</span>
-|
-🎯 Tiros: <span id="tiros">0</span>
+  <!-- Pausa: permite salir al menú principal en medio del partido -->
+  <div id="pauseScreen">
+    <h2>⏸️ Partido en pausa</h2>
+    <button id="resumeBtn">▶️ Continuar</button>
+    <button id="pauseMenuBtn">🏠 Menú principal</button>
+  </div>
+
+  <!-- GOAL TEXT -->
+  <div id="goalText">GOOOOOOL</div>
+
+  <!-- Controls -->
+  <div id="joystickZone">
+    <div id="joyBase"><div id="joyKnob"></div></div>
+  </div>
+  <div id="kickBtn">⚽<br>TIRO</div>
+
+  <!-- End screen -->
+  <div id="endScreen">
+    <div id="endTitle">¡Partido Terminado!</div>
+    <div id="endSub">Marcador final</div>
+    <button id="restartBtn">JUGAR DE NUEVO</button>
+    <button id="endMenuBtn" style="margin-top:14px; background:none; border:2px solid rgba(255,255,255,0.3); color:#b9c3d6; font-weight:700; font-size:13px; padding:8px 18px; border-radius:20px;">← Menú principal</button>
+  </div>
+
+  <!-- Start screen -->
+  <div id="startScreen">
+    <h1>⚽ Mini Fútbol</h1>
+    <p>🇯🇵 Japón vs 🤖 Bot &mdash; Usa el joystick para moverte y el botón TIRO para patear. ¡90 segundos para ganar!</p>
+    <p style="margin-bottom:12px; color:#ffd94a; font-weight:700;">Elegí la dificultad:</p>
+    <div id="diffSelect">
+      <button class="diffBtn easy" data-diff="facil"><span class="emoji">🙂</span>Fácil</button>
+      <button class="diffBtn normal" data-diff="normal"><span class="emoji">😎</span>Normal</button>
+      <button class="diffBtn hard" data-diff="dificil"><span class="emoji">🔥</span>Difícil</button>
+    </div>
+    <button id="backToMenuBtn">← Menú principal</button>
+  </div>
 </div>
 
-<div id="estadio">
-
-<div id="tribuna">
-<div class="persona"></div><div class="persona"></div><div class="persona"></div>
-<div class="persona"></div><div class="persona"></div><div class="persona"></div>
-<div class="persona"></div><div class="persona"></div><div class="persona"></div>
-<div class="persona"></div><div class="persona"></div><div class="persona"></div>
+<!-- Menú principal: elegir entre Partido o Penales -->
+<div id="mainMenu">
+  <h1>⚽ Mini Fútbol 🇯🇵</h1>
+  <p>Elegí un modo de juego</p>
+  <div id="modeSelect">
+    <button class="modeBtn mode-match" data-mode="match"><span class="emoji">🏟️</span>Partido</button>
+    <button class="modeBtn mode-penalty" data-mode="penalty"><span class="emoji">🥅</span>Penales</button>
+  </div>
 </div>
 
-<div id="linea"></div>
-<div id="area"></div>
-
-<div id="arco">
-
-<div class="poste izq"></div>
-<div class="poste der"></div>
-
-<div id="arquero">
-<div class="cabeza"></div>
-<div class="cuerpo"></div>
-<div class="brazo1"></div>
-<div class="brazo2"></div>
-<div class="piernas"></div>
-</div>
-
-</div>
-
-<div id="pelota">⚽</div>
-
-<div id="mensaje">Toca para patear</div>
-
+<!-- Modo Penales -->
+<div id="penaltyMode">
+  <button id="penBackBtn">← Menú</button>
+  <h1>🇯🇵 Penales en Japón ⚽</h1>
+  <div id="penScoreBar">
+    Goles: <span class="val" id="penGoles">0</span> &nbsp;|&nbsp; Tiro: <span class="val" id="penTiros">0</span>/5
+  </div>
+  <div id="penEstadio">
+    <div id="penTribuna">
+      <div class="flagMini"></div>
+      <div class="persona"></div>
+      <div class="persona"></div>
+      <div class="persona"></div>
+      <div class="flagMini"></div>
+      <div class="persona"></div>
+      <div class="persona"></div>
+      <div class="persona"></div>
+      <div class="flagMini"></div>
+      <div class="persona"></div>
+      <div class="persona"></div>
+      <div class="persona"></div>
+      <div class="flagMini"></div>
+    </div>
+    <div id="penLinea"></div>
+    <div id="penArea"></div>
+    <div id="penSpot"></div>
+    <div id="penArco">
+      <div id="penArqueroShadow"></div>
+      <div id="penArquero">
+        <div class="cabeza"></div>
+        <div class="cuerpo"></div>
+        <div class="brazo1"></div>
+        <div class="brazo2"></div>
+        <div class="piernas"></div>
+      </div>
+    </div>
+    <div id="penPelota">⚽</div>
+    <div id="penMensaje">Toca para patear</div>
+  </div>
 </div>
 
 <script>
+/* =========================================================================
+   MINI FÚTBOL 2D - JUEGO COMPLETO EN UN SOLO ARCHIVO
+   Estructura del código:
+     1. Configuración de canvas / resize
+     2. Audio (sonidos generados con Web Audio API)
+     3. Estado del juego (jugador, bot, pelota, marcador, tiempo)
+     4. Entradas táctiles (joystick + botón de tiro)
+     5. Física (movimiento, fricción, rebotes, colisiones, goles)
+     6. Inteligencia artificial del Bot
+     7. Dibujado (cancha, tribuna, jugadores, pelota, efectos)
+     8. Loop principal (update + render a 60 FPS)
+   ========================================================================= */
 
-let goles=0;
-let tiros=0;
-let jugando=true;
+// ------------------------------------------------------------------
+// 1. CANVAS & RESIZE
+// ------------------------------------------------------------------
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
 
-let arquero=document.getElementById("arquero");
-let pelota=document.getElementById("pelota");
-let mensaje=document.getElementById("mensaje");
+let W = 0, H = 0, DPR = Math.min(window.devicePixelRatio || 1, 2);
 
-document.getElementById("arco").onclick=patear;
-
-function patear(e){
-
-if(!jugando)return;
-
-jugando=false;
-tiros++;
-
-pelota.classList.add("girar");
-
-let x=e.clientX;
-let tiro;
-
-if(x<innerWidth/2-50){
-tiro="izquierda";
-pelota.style.left="25%";
+function resize(){
+  W = window.innerWidth;
+  H = window.innerHeight;
+  canvas.width = W * DPR;
+  canvas.height = H * DPR;
+  canvas.style.width = W + 'px';
+  canvas.style.height = H + 'px';
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  layoutField();
 }
-else if(x>innerWidth/2+50){
-tiro="derecha";
-pelota.style.left="75%";
-}
-else{
-tiro="centro";
-pelota.style.left="50%";
-}
+window.addEventListener('resize', resize);
+window.addEventListener('orientationchange', ()=> setTimeout(resize, 200));
 
-let defensa=["izquierda","centro","derecha"];
-let atajada=defensa[Math.floor(Math.random()*3)];
-
-arquero.className="";
-
-if(atajada=="izquierda") arquero.classList.add("tiroIzq");
-if(atajada=="derecha") arquero.classList.add("tiroDer");
-if(atajada=="centro") arquero.classList.add("tiroCentro");
-
-pelota.style.bottom="300px";
-
-setTimeout(()=>{
-
-if(tiro==atajada){
-
-pelota.style.bottom="120px";
-mensaje.innerHTML="🧤 ¡ATAJADA!";
-
-}else{
-
-pelota.style.bottom="430px";
-goles++;
-
-document.getElementById("goles").innerHTML=goles;
-mensaje.innerHTML="🇯🇵 GOOOOOOOOL ⚽";
-
-document.getElementById("tribuna").classList.add("golTribuna");
-document.getElementById("estadio").classList.add("zoom");
-
+// ------------------------------------------------------------------
+// 2. AUDIO - sonidos generados por código, sin archivos externos
+// ------------------------------------------------------------------
+let audioCtx = null;
+function ensureAudio(){
+  if(!audioCtx){
+    try{ audioCtx = new (window.AudioContext || window.webkitAudioContext)(); }
+    catch(e){ audioCtx = null; }
+  }
+  if(audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
 }
 
-document.getElementById("tiros").innerHTML=tiros;
-
-setTimeout(reiniciar,1600);
-
-},600);
-
+function playTone(freq, duration, type, volume, delay){
+  if(!audioCtx) return;
+  const t0 = audioCtx.currentTime + (delay||0);
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = type || 'sine';
+  osc.frequency.setValueAtTime(freq, t0);
+  gain.gain.setValueAtTime(0, t0);
+  gain.gain.linearRampToValueAtTime(volume||0.3, t0+0.02);
+  gain.gain.exponentialRampToValueAtTime(0.001, t0+duration);
+  osc.connect(gain).connect(audioCtx.destination);
+  osc.start(t0);
+  osc.stop(t0+duration+0.05);
 }
 
-function reiniciar(){
+function sndKick(){ playTone(180,0.12,'square',0.25); playTone(90,0.15,'triangle',0.2,0.02); }
+function sndBounce(){ playTone(400,0.06,'sine',0.08); }
+function sndGoal(){
+  // pequeña fanfarria ascendente
+  [523,659,784,1046].forEach((f,i)=> playTone(f,0.28,'triangle',0.28,i*0.11));
+}
+function sndWhistle(){
+  playTone(2200,0.4,'square',0.15);
+  playTone(2200,0.4,'square',0.15,0.5);
+}
+function sndSteal(){ playTone(150,0.08,'sawtooth',0.15); }
 
-pelota.style.left="50%";
-pelota.style.bottom="70px";
-pelota.classList.remove("girar");
-arquero.className="";
+// ------------------------------------------------------------------
+// 3. ESTADO DEL JUEGO
+// ------------------------------------------------------------------
+const FIELD = { x:0, y:0, w:0, h:0, goalW:0, goalDepth:0 }; // se calcula en layoutField()
+const MATCH_TIME = 90; // segundos
+let timeLeft = MATCH_TIME;
+let lastTick = 0;
+let matchRunning = false;
+let matchOver = false;
+let difficultyLevel = 1;
 
-document.getElementById("tribuna").classList.remove("golTribuna");
-document.getElementById("estadio").classList.remove("zoom");
+// Presets de dificultad seleccionables desde la pantalla de inicio
+const DIFFICULTY_PRESETS = {
+  facil:   { label:'Fácil',   botSpeed:135, kickPower:330, kickPowerPerLevel:7,  speedPerLevel:5,  diffInterval:26 },
+  normal:  { label:'Normal',  botSpeed:165, kickPower:400, kickPowerPerLevel:13, speedPerLevel:9,  diffInterval:20 },
+  dificil: { label:'Difícil', botSpeed:200, kickPower:470, kickPowerPerLevel:19, speedPerLevel:14, diffInterval:14 },
+};
+let currentDifficulty = DIFFICULTY_PRESETS.normal;
 
-mensaje.innerHTML="Toca para patear";
-jugando=true;
+const state = {
+  score: { jp:0, bot:0 },
+  goalCelebration: 0, // >0 mientras se muestra animación de gol
+  shakeTimer: 0,
+  lastGoalWasTop: true, // qué arco brilla al festejar (true = arco de arriba)
+};
 
+// Partículas de confeti para el festejo de gol
+let particles = [];
+const CONFETTI_COLORS = ['#ffcc00','#ff5c5c','#5cb8ff','#ffffff','#8affc1','#ff8ac1','#bc002d'];
+
+function spawnConfetti(x,y){
+  for(let i=0;i<55;i++){
+    const angle = Math.random()*Math.PI*2;
+    const speed = 90 + Math.random()*240;
+    particles.push({
+      x, y,
+      vx: Math.cos(angle)*speed*0.7,
+      vy: Math.sin(angle)*speed*0.7 - 160, // impulso hacia arriba
+      life: 1.1 + Math.random()*0.6,
+      color: CONFETTI_COLORS[Math.floor(Math.random()*CONFETTI_COLORS.length)],
+      size: 3 + Math.random()*4,
+      rot: Math.random()*Math.PI*2,
+      vr: (Math.random()-0.5)*12
+    });
+  }
 }
 
+function updateParticles(dt){
+  for(let i=particles.length-1;i>=0;i--){
+    const p = particles[i];
+    p.vy += 420*dt; // gravedad
+    p.x += p.vx*dt;
+    p.y += p.vy*dt;
+    p.rot += p.vr*dt;
+    p.life -= dt;
+    if(p.life<=0) particles.splice(i,1);
+  }
+}
+
+function drawParticles(){
+  for(const p of particles){
+    ctx.save();
+    ctx.translate(p.x,p.y);
+    ctx.rotate(p.rot);
+    ctx.globalAlpha = clamp(p.life/0.6, 0, 1);
+    ctx.fillStyle = p.color;
+    ctx.fillRect(-p.size/2,-p.size/2,p.size,p.size);
+    ctx.restore();
+  }
+  ctx.globalAlpha = 1;
+}
+
+// Jugador controlado por el usuario (Japón)
+const player = {
+  x:0, y:0, vx:0, vy:0, radius:16, speed:275,
+  facingX:0, facingY:-1, color:'#1e3a8a', shirt:'#ffffff'
+};
+
+// Bot rival
+const bot = {
+  x:0, y:0, vx:0, vy:0, radius:16, speed:165,
+  facingX:0, facingY:1, color:'#7a1010', shirt:'#f5d0d0',
+  reactionTimer:0, kickCooldown:0
+};
+
+// Pelota
+const ball = {
+  x:0, y:0, vx:0, vy:0, radius:9,
+  friction:0.988
+};
+
+function layoutField(){
+  // La cancha ocupa casi toda la pantalla en modo vertical (retrato),
+  // dejando espacio arriba/abajo para las tribunas.
+  const standH = Math.max(50, H*0.08);
+  const sideMargin = Math.max(14, W*0.06);
+  FIELD.x = sideMargin;
+  FIELD.y = standH + 40;
+  FIELD.w = W - sideMargin*2;
+  FIELD.h = H - (standH+40) - standH - 10;
+  FIELD.goalW = Math.min(FIELD.w*0.36, 130);
+  FIELD.goalDepth = Math.max(18, FIELD.h*0.035);
+  resetPositions(true);
+}
+
+// Reinicia posiciones de jugadores y pelota (después de gol o al iniciar)
+function resetPositions(full){
+  ball.x = FIELD.x + FIELD.w/2;
+  ball.y = FIELD.y + FIELD.h/2;
+  ball.vx = 0; ball.vy = 0;
+
+  player.x = FIELD.x + FIELD.w/2;
+  player.y = FIELD.y + FIELD.h*0.72;
+  player.vx = 0; player.vy = 0;
+
+  bot.x = FIELD.x + FIELD.w/2;
+  bot.y = FIELD.y + FIELD.h*0.28;
+  bot.vx = 0; bot.vy = 0;
+}
+
+// ------------------------------------------------------------------
+// 4. ENTRADAS TÁCTILES: JOYSTICK + BOTÓN DE TIRO
+// ------------------------------------------------------------------
+const joyBase = document.getElementById('joyBase');
+const joyKnob = document.getElementById('joyKnob');
+const joyZone = document.getElementById('joystickZone');
+const kickBtn = document.getElementById('kickBtn');
+
+const input = { active:false, dx:0, dy:0, touchId:null, kick:false };
+
+const JOY_SIZE = 110;
+// El joystick queda fijo abajo a la izquierda, siempre visible en pantalla.
+function positionJoyBase(){
+  const margin = 22;
+  const left = margin;
+  const top = window.innerHeight - margin - JOY_SIZE;
+  joyBase.style.left = left + 'px';
+  joyBase.style.top = top + 'px';
+  input.baseX = left + JOY_SIZE/2;
+  input.baseY = top + JOY_SIZE/2;
+}
+positionJoyBase();
+window.addEventListener('resize', positionJoyBase);
+window.addEventListener('orientationchange', ()=> setTimeout(positionJoyBase, 200));
+
+function joyStart(x,y,id){
+  input.active = true;
+  input.touchId = id;
+  joyBase.classList.add('active');
+}
+function joyMove(x,y){
+  if(!input.active) return;
+  let dx = x - input.baseX;
+  let dy = y - input.baseY;
+  const maxDist = 50;
+  const dist = Math.hypot(dx,dy);
+  if(dist > maxDist){ dx = dx/dist*maxDist; dy = dy/dist*maxDist; }
+  joyKnob.style.left = (30+dx)+'px';
+  joyKnob.style.top = (30+dy)+'px';
+  input.dx = dx/maxDist;
+  input.dy = dy/maxDist;
+}
+function joyEnd(){
+  input.active = false;
+  input.dx = 0; input.dy = 0;
+  joyBase.classList.remove('active');
+  joyKnob.style.left = '30px';
+  joyKnob.style.top = '30px';
+  input.touchId = null;
+}
+
+joyZone.addEventListener('touchstart', (e)=>{
+  e.preventDefault();
+  ensureAudio();
+  if(input.active) return;
+  const t = e.changedTouches[0];
+  joyStart(t.clientX, t.clientY, t.identifier);
+}, {passive:false});
+
+joyZone.addEventListener('touchmove', (e)=>{
+  e.preventDefault();
+  for(const t of e.changedTouches){
+    if(t.identifier === input.touchId) joyMove(t.clientX, t.clientY);
+  }
+}, {passive:false});
+
+function joyTouchEndHandler(e){
+  for(const t of e.changedTouches){
+    if(t.identifier === input.touchId) joyEnd();
+  }
+}
+joyZone.addEventListener('touchend', joyTouchEndHandler);
+joyZone.addEventListener('touchcancel', joyTouchEndHandler);
+
+// Soporte mouse (para pruebas en escritorio)
+let mouseDown = false;
+joyZone.addEventListener('mousedown',(e)=>{ ensureAudio(); mouseDown=true; joyStart(e.clientX,e.clientY,'mouse'); });
+window.addEventListener('mousemove',(e)=>{ if(mouseDown) joyMove(e.clientX,e.clientY); });
+window.addEventListener('mouseup',()=>{ if(mouseDown){ mouseDown=false; joyEnd(); }});
+
+// Botón de tiro
+function kickPressed(e){
+  e.preventDefault();
+  ensureAudio();
+  input.kick = true;
+  kickBtn.classList.add('active');
+}
+function kickReleased(e){
+  if(e) e.preventDefault();
+  kickBtn.classList.remove('active');
+}
+kickBtn.addEventListener('touchstart', kickPressed, {passive:false});
+kickBtn.addEventListener('touchend', kickReleased);
+kickBtn.addEventListener('touchcancel', kickReleased);
+kickBtn.addEventListener('mousedown', kickPressed);
+kickBtn.addEventListener('mouseup', kickReleased);
+
+// ------------------------------------------------------------------
+// 5. FÍSICA
+// ------------------------------------------------------------------
+function clamp(v,min,max){ return Math.max(min, Math.min(max,v)); }
+
+function updatePlayer(dt){
+  const dx = input.dx, dy = input.dy;
+  const mag = Math.hypot(dx,dy);
+  const deadzone = 0.08;
+
+  if(mag > deadzone){
+    // Respuesta ágil: incluso un empuje suave del joystick ya mueve al
+    // jugador a buena velocidad (curva no lineal), y el cambio de dirección
+    // es inmediato en vez de "acelerar" progresivamente, para que se sienta
+    // directo y sin delay.
+    const norm = Math.min(1, mag);
+    const boosted = Math.pow(norm, 0.55);
+    const ux = dx/mag, uy = dy/mag;
+    player.vx = ux * boosted * player.speed;
+    player.vy = uy * boosted * player.speed;
+    player.facingX = ux; player.facingY = uy;
+  } else {
+    // Frenado suave e independiente de los FPS del dispositivo
+    const decel = Math.exp(-16 * dt);
+    player.vx *= decel;
+    player.vy *= decel;
+    if(Math.hypot(player.vx,player.vy) < 4){ player.vx = 0; player.vy = 0; }
+  }
+  player.x += player.vx * dt;
+  player.y += player.vy * dt;
+  keepInsideField(player);
+
+  // Patear (con asistencia de puntería hacia el arco rival, para evitar
+  // que un tiro accidental salga disparado hacia el propio arco)
+  if(input.kick){
+    tryKick(player, 520, true);
+    input.kick = false;
+  }
+}
+
+function keepInsideField(entity){
+  entity.x = clamp(entity.x, FIELD.x+entity.radius, FIELD.x+FIELD.w-entity.radius);
+  entity.y = clamp(entity.y, FIELD.y+entity.radius, FIELD.y+FIELD.h-entity.radius);
+}
+
+function tryKick(entity, power, assistToTopGoal){
+  const d = Math.hypot(ball.x-entity.x, ball.y-entity.y);
+  if(d < entity.radius + ball.radius + 20){
+    let dirX = entity.facingX, dirY = entity.facingY;
+    const mag = Math.hypot(dirX,dirY);
+    if(mag < 0.01){ dirX = (ball.x-entity.x); dirY=(ball.y-entity.y); const m2=Math.hypot(dirX,dirY)||1; dirX/=m2; dirY/=m2; }
+
+    if(assistToTopGoal){
+      // El jugador ataca el arco de arriba (Y negativo). Mezclamos la dirección
+      // hacia donde se mueve/mira con un empuje hacia ese arco, así un tiro
+      // apurado no termina metiéndose en el propio arco por error.
+      const goalPullX = 0, goalPullY = -1;
+      let bx = dirX*0.6 + goalPullX*0.4;
+      let by = dirY*0.6 + goalPullY*0.4;
+      const bmag = Math.hypot(bx,by) || 1;
+      dirX = bx/bmag; dirY = by/bmag;
+    }
+
+    ball.vx += dirX * power * 0.01 * 60;
+    ball.vy += dirY * power * 0.01 * 60;
+    // Limitar velocidad máxima
+    const sp = Math.hypot(ball.vx,ball.vy);
+    const maxSp = 640;
+    if(sp > maxSp){ ball.vx = ball.vx/sp*maxSp; ball.vy = ball.vy/sp*maxSp; }
+    sndKick();
+  }
+}
+
+// Colisión simple pelota-jugador (empuje + dribbling)
+function ballPlayerCollision(entity){
+  const dx = ball.x - entity.x, dy = ball.y - entity.y;
+  const dist = Math.hypot(dx,dy);
+  const minDist = entity.radius + ball.radius;
+  if(dist < minDist && dist > 0.001){
+    const nx = dx/dist, ny = dy/dist;
+    // separar
+    const overlap = minDist - dist;
+    ball.x += nx*overlap;
+    ball.y += ny*overlap;
+    // transferir algo de velocidad del jugador a la pelota (dribbling)
+    const pushForce = 90;
+    ball.vx += nx*pushForce + entity.vx*0.35;
+    ball.vy += ny*pushForce + entity.vy*0.35;
+  }
+}
+
+function updateBall(dt){
+  ball.x += ball.vx*dt;
+  ball.y += ball.vy*dt;
+  ball.vx *= ball.friction;
+  ball.vy *= ball.friction;
+  if(Math.hypot(ball.vx,ball.vy) < 2){ ball.vx=0; ball.vy=0; }
+
+  const gx1 = FIELD.x + FIELD.w/2 - FIELD.goalW/2;
+  const gx2 = FIELD.x + FIELD.w/2 + FIELD.goalW/2;
+  const leftWall = FIELD.x, rightWall = FIELD.x + FIELD.w;
+  const topWall = FIELD.y, bottomWall = FIELD.y + FIELD.h;
+  const r = ball.radius;
+
+  // Paredes laterales: SIEMPRE el ancho completo de la cancha, sin excepciones.
+  // (Antes el límite se "angostaba" al ancho del arco cuando la pelota estaba
+  // cerca de la línea de gol, y ese cambio brusco de límite hacía que la
+  // pelota "saltara" de golpe hacia adentro del arco al rebotar en la esquina.
+  // El chequeo de gol de abajo ya se encarga correctamente de esa zona.)
+  if(ball.x - r < leftWall){
+    ball.x = leftWall + r;
+    ball.vx = Math.abs(ball.vx) * 0.65 + 12;
+    sndBounce();
+  } else if(ball.x + r > rightWall){
+    ball.x = rightWall - r;
+    ball.vx = -(Math.abs(ball.vx) * 0.65 + 12);
+    sndBounce();
+  }
+
+  // Arco superior (Japón ataca aquí): el gol se cuenta apenas la pelota
+  // cruza la línea de gol (topWall) estando dentro del ancho del arco.
+  if(ball.y - r < topWall){
+    const insideGoalMouth = ball.x > gx1 + r*0.2 && ball.x < gx2 - r*0.2;
+    if(insideGoalMouth){
+      goalScored('jp');
+      return;
+    } else {
+      ball.y = topWall + r;
+      ball.vy = Math.abs(ball.vy) * 0.65 + 12;
+      sndBounce();
+    }
+  }
+  // Arco inferior (Bot ataca aquí)
+  if(ball.y + r > bottomWall){
+    const insideGoalMouth = ball.x > gx1 + r*0.2 && ball.x < gx2 - r*0.2;
+    if(insideGoalMouth){
+      goalScored('bot');
+      return;
+    } else {
+      ball.y = bottomWall - r;
+      ball.vy = -(Math.abs(ball.vy) * 0.65 + 12);
+      sndBounce();
+    }
+  }
+
+  // Seguridad extra: la pelota nunca queda fuera del campo ampliado
+  // (campo + profundidad de arcos), evita cualquier caso límite raro.
+  ball.x = clamp(ball.x, leftWall - FIELD.goalDepth, rightWall + FIELD.goalDepth);
+  ball.y = clamp(ball.y, topWall - FIELD.goalDepth - r, bottomWall + FIELD.goalDepth + r);
+}
+
+function goalScored(who){
+  if(state.goalCelebration > 0) return; // evita doble conteo
+  if(who === 'jp') state.score.jp++; else state.score.bot++;
+  document.getElementById('scoreJP').textContent = state.score.jp;
+  document.getElementById('scoreBOT').textContent = state.score.bot;
+  state.goalCelebration = 2.2;
+  state.shakeTimer = 0.4;
+  state.lastGoalWasTop = (who === 'jp');
+  sndGoal();
+  const goalX = FIELD.x + FIELD.w/2;
+  const goalY = state.lastGoalWasTop ? FIELD.y : FIELD.y + FIELD.h;
+  spawnConfetti(goalX, goalY);
+  const goalTextEl = document.getElementById('goalText');
+  goalTextEl.classList.remove('show'); void goalTextEl.offsetWidth; goalTextEl.classList.add('show');
+  setTimeout(()=>{ if(!matchOver) resetPositions(); }, 900);
+}
+
+// ------------------------------------------------------------------
+// 6. INTELIGENCIA ARTIFICIAL DEL BOT
+// ------------------------------------------------------------------
+// Si la pelota está pegada a una pared/línea, devuelve un punto de
+// aproximación desplazado hacia el campo abierto, para que el bot la
+// rodee en vez de empujarla directo contra el borde (lo que la dejaba
+// "clavada" con el bot pegado al lado).
+function ballApproachPoint(){
+  const edgeMargin = 26;
+  const distLeft = ball.x - FIELD.x;
+  const distRight = (FIELD.x+FIELD.w) - ball.x;
+  const distTop = ball.y - FIELD.y;
+  const distBottom = (FIELD.y+FIELD.h) - ball.y;
+  const minDist = Math.min(distLeft, distRight, distTop, distBottom);
+  if(minDist >= edgeMargin) return { x: ball.x, y: ball.y };
+  let nx = 0, ny = 0;
+  if(minDist === distLeft) nx = 1;
+  else if(minDist === distRight) nx = -1;
+  else if(minDist === distTop) ny = 1;
+  else ny = -1;
+  return { x: ball.x + nx*30, y: ball.y + ny*30 };
+}
+
+function updateBot(dt){
+  bot.reactionTimer -= dt;
+  bot.kickCooldown -= dt;
+
+  // El bot decide moverse hacia la pelota, anticipando su trayectoria,
+  // pero apuntando al punto de aproximación (evita empujarla contra la pared)
+  const approach = ballApproachPoint();
+  const targetX = approach.x + ball.vx*0.12;
+  const targetY = approach.y + ball.vy*0.12;
+
+  let dx = targetX - bot.x, dy = targetY - bot.y;
+  const dist = Math.hypot(dx,dy) || 1;
+  // Distancia real a la pelota (independiente del punto de aproximación),
+  // usada para decidir si el bot puede patear.
+  const realBallDist = Math.hypot(ball.x-bot.x, ball.y-bot.y);
+
+  const mag = Math.hypot(dx,dy) || 1;
+  const nx = dx/mag, ny = dy/mag;
+
+  bot.vx = nx * bot.speed;
+  bot.vy = ny * bot.speed;
+  bot.x += bot.vx*dt;
+  bot.y += bot.vy*dt;
+  keepInsideField(bot);
+
+  if(mag > 0.01){ bot.facingX = nx; bot.facingY = ny; }
+
+  // Patear cuando está cerca (de la pelota real) y el cooldown lo permite
+  if(realBallDist < bot.radius+ball.radius+20 && bot.kickCooldown <= 0){
+    // apuntar hacia el arco de Japón (parte inferior del campo)
+    const goalX = FIELD.x + FIELD.w/2 + (Math.random()-0.5)*FIELD.goalW*0.5;
+    const goalY = FIELD.y + FIELD.h + 10;
+    let gdx = goalX-bot.x, gdy = goalY-bot.y;
+    const gmag = Math.hypot(gdx,gdy)||1;
+    bot.facingX = gdx/gmag; bot.facingY = gdy/gmag;
+    tryKick(bot, currentDifficulty.kickPower + difficultyLevel*currentDifficulty.kickPowerPerLevel);
+    bot.kickCooldown = 0.6;
+    if(Math.hypot(ball.x-player.x, ball.y-player.y) < 40) sndSteal();
+  }
+}
+
+// Dificultad progresiva: según el preset elegido, cada cierto tiempo
+// aumenta un poco la velocidad del bot
+function updateDifficulty(elapsed){
+  const lvl = 1 + Math.floor((MATCH_TIME - timeLeft) / currentDifficulty.diffInterval);
+  if(lvl !== difficultyLevel){
+    difficultyLevel = lvl;
+    bot.speed = currentDifficulty.botSpeed + (difficultyLevel-1)*currentDifficulty.speedPerLevel;
+    document.getElementById('diffBox').textContent = currentDifficulty.label + ' · Nivel ' + difficultyLevel;
+  }
+}
+
+// ------------------------------------------------------------------
+// 7. DIBUJADO
+// ------------------------------------------------------------------
+function drawStands(){
+  // Tribuna superior e inferior con público (puntos de colores) y banderas de Japón
+  const standH = FIELD.y - 40;
+  // La tribuna del lado que festeja "salta" con más energía
+  const hypeTop = (state.goalCelebration > 0 && state.lastGoalWasTop) ? state.goalCelebration/2.2 : 0;
+  const hypeBottom = (state.goalCelebration > 0 && !state.lastGoalWasTop) ? state.goalCelebration/2.2 : 0;
+  drawStandBlock(0, 0, W, standH, hypeTop);
+  drawStandBlock(0, FIELD.y+FIELD.h+40, W, H-(FIELD.y+FIELD.h+40), hypeBottom);
+}
+
+function drawStandBlock(x,y,w,h,hype){
+  if(h <= 0) return;
+  hype = hype || 0;
+  const grad = ctx.createLinearGradient(0,y,0,y+h);
+  grad.addColorStop(0,'#2b2f42');
+  grad.addColorStop(1,'#1a1d29');
+  ctx.fillStyle = grad;
+  ctx.fillRect(x,y,w,h);
+
+  // filas de público (puntos) - durante el festejo saltan y brillan más
+  const now = performance.now();
+  const rows = Math.max(2, Math.floor(h/14));
+  for(let r=0;r<rows;r++){
+    const ry = y + 6 + r*(h-12)/rows;
+    for(let cx=8; cx<w; cx += 13){
+      const seed = (cx*13+r*7) % 7;
+      const colors = ['#ffcc00','#ff5c5c','#5cb8ff','#ffffff','#8affc1','#ff8ac1','#c9c9c9'];
+      const jump = hype>0 ? Math.abs(Math.sin(now/110 + cx*0.15 + r)) * hype * 7 : 0;
+      ctx.fillStyle = colors[seed];
+      ctx.beginPath();
+      ctx.arc(cx + (r%2)*6, ry - jump, 2.6 + hype*1.4, 0, Math.PI*2);
+      ctx.fill();
+    }
+  }
+  // banderas de Japón distribuidas (ondean un poco más durante el festejo)
+  const flagCount = Math.max(3, Math.floor(w/140));
+  for(let i=0;i<flagCount;i++){
+    const fx = 40 + i*(w-80)/Math.max(1,flagCount-1);
+    const wave = hype>0 ? Math.sin(now/90 + i)*hype*4 : 0;
+    drawJapanFlag(fx + wave, y + h/2, 22, 15);
+  }
+}
+
+function drawJapanFlag(cx,cy,w,h){
+  ctx.save();
+  ctx.translate(cx-w/2, cy-h/2);
+  ctx.fillStyle = '#ffffff';
+  ctx.strokeStyle = 'rgba(0,0,0,0.25)';
+  ctx.lineWidth = 1;
+  ctx.fillRect(0,0,w,h);
+  ctx.strokeRect(0,0,w,h);
+  ctx.fillStyle = '#bc002d';
+  ctx.beginPath();
+  ctx.arc(w/2,h/2,h*0.32,0,Math.PI*2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawField(){
+  // césped con franjas
+  const stripeCount = 10;
+  const stripeH = FIELD.h/stripeCount;
+  for(let i=0;i<stripeCount;i++){
+    ctx.fillStyle = i%2===0 ? '#2fa84f' : '#279244';
+    ctx.fillRect(FIELD.x, FIELD.y+i*stripeH, FIELD.w, stripeH+1);
+  }
+
+  ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+  ctx.lineWidth = 3;
+
+  // borde del campo
+  ctx.strokeRect(FIELD.x, FIELD.y, FIELD.w, FIELD.h);
+
+  // línea central
+  ctx.beginPath();
+  ctx.moveTo(FIELD.x, FIELD.y+FIELD.h/2);
+  ctx.lineTo(FIELD.x+FIELD.w, FIELD.y+FIELD.h/2);
+  ctx.stroke();
+
+  // círculo central
+  ctx.beginPath();
+  ctx.arc(FIELD.x+FIELD.w/2, FIELD.y+FIELD.h/2, Math.min(FIELD.w,FIELD.h)*0.14, 0, Math.PI*2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(FIELD.x+FIELD.w/2, FIELD.y+FIELD.h/2, 3, 0, Math.PI*2);
+  ctx.fillStyle = '#fff'; ctx.fill();
+
+  // áreas (rectángulos grandes arriba y abajo)
+  const areaW = FIELD.w*0.62, areaH = FIELD.h*0.16;
+  ctx.strokeRect(FIELD.x+(FIELD.w-areaW)/2, FIELD.y, areaW, areaH);
+  ctx.strokeRect(FIELD.x+(FIELD.w-areaW)/2, FIELD.y+FIELD.h-areaH, areaW, areaH);
+
+  // áreas chicas
+  const smallW = FIELD.w*0.32, smallH = FIELD.h*0.07;
+  ctx.strokeRect(FIELD.x+(FIELD.w-smallW)/2, FIELD.y, smallW, smallH);
+  ctx.strokeRect(FIELD.x+(FIELD.w-smallW)/2, FIELD.y+FIELD.h-smallH, smallW, smallH);
+
+  drawGoal(true);  // arriba
+  drawGoal(false); // abajo
+}
+
+function drawGoal(top){
+  const gx1 = FIELD.x + FIELD.w/2 - FIELD.goalW/2;
+  const gx2 = FIELD.x + FIELD.w/2 + FIELD.goalW/2;
+  const depth = FIELD.goalDepth;
+  const y = top ? FIELD.y : FIELD.y+FIELD.h;
+  const dir = top ? -1 : 1;
+
+  // marco del arco
+  ctx.fillStyle = 'rgba(255,255,255,0.12)';
+  ctx.fillRect(gx1, top? y-depth : y, gx2-gx1, depth);
+
+  // Brillo dorado si este arco acaba de recibir el gol
+  const celebratingThisGoal = state.goalCelebration > 0 && state.lastGoalWasTop === top;
+  if(celebratingThisGoal){
+    const glowAlpha = clamp(state.goalCelebration/2.2, 0, 1) * 0.55;
+    const cx = (gx1+gx2)/2, cy = top ? y-depth/2 : y+depth/2;
+    const glowR = (gx2-gx1)*0.75;
+    const glow = ctx.createRadialGradient(cx,cy,4,cx,cy,glowR);
+    glow.addColorStop(0, `rgba(255,217,74,${glowAlpha})`);
+    glow.addColorStop(1, 'rgba(255,217,74,0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(gx1-40, top? y-depth-30 : y-30, (gx2-gx1)+80, depth+60);
+  }
+
+  ctx.strokeStyle = celebratingThisGoal ? '#ffd94a' : '#ffffff';
+  ctx.lineWidth = celebratingThisGoal ? 5 : 4;
+  ctx.strokeRect(gx1, top? y-depth : y, gx2-gx1, depth);
+
+  // red (patrón de líneas)
+  ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+  ctx.lineWidth = 1;
+  const netY0 = top? y-depth : y;
+  const netY1 = top? y : y+depth;
+  for(let gx=gx1; gx<=gx2; gx+=8){
+    ctx.beginPath(); ctx.moveTo(gx, netY0); ctx.lineTo(gx, netY1); ctx.stroke();
+  }
+  for(let gy=netY0; gy<=netY1; gy+=8){
+    ctx.beginPath(); ctx.moveTo(gx1, gy); ctx.lineTo(gx2, gy); ctx.stroke();
+  }
+
+  // postes
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(gx1-3, Math.min(netY0,netY1), 6, Math.abs(netY1-netY0));
+  ctx.fillRect(gx2-3, Math.min(netY0,netY1), 6, Math.abs(netY1-netY0));
+}
+
+function drawShadow(x,y,r){
+  ctx.save();
+  ctx.beginPath();
+  ctx.ellipse(x, y+r*0.75, r*0.9, r*0.35, 0, 0, Math.PI*2);
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawPlayerEntity(entity, isBot){
+  drawShadow(entity.x, entity.y, entity.radius);
+
+  ctx.save();
+  ctx.translate(entity.x, entity.y);
+
+  // cuerpo
+  const grad = ctx.createRadialGradient(-entity.radius*0.3,-entity.radius*0.3,2, 0,0, entity.radius);
+  grad.addColorStop(0, isBot? '#a83232':'#3a5fc4');
+  grad.addColorStop(1, entity.color);
+  ctx.beginPath();
+  ctx.arc(0,0,entity.radius,0,Math.PI*2);
+  ctx.fillStyle = grad;
+  ctx.fill();
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = '#ffffff';
+  ctx.stroke();
+
+  // número / icono
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold ' + (entity.radius*0.95) + 'px Arial';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(isBot? '🤖':'🇯🇵', 0, 1);
+
+  // indicador de dirección
+  ctx.beginPath();
+  ctx.moveTo(entity.facingX*entity.radius*1.3, entity.facingY*entity.radius*1.3);
+  ctx.lineTo(entity.facingX*entity.radius*1.3 - entity.facingY*4, entity.facingY*entity.radius*1.3 + entity.facingX*4);
+  ctx.lineTo(entity.facingX*entity.radius*1.3 + entity.facingY*4, entity.facingY*entity.radius*1.3 - entity.facingX*4);
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(255,255,255,0.85)';
+  ctx.fill();
+
+  ctx.restore();
+}
+
+function drawBall(){
+  drawShadow(ball.x, ball.y, ball.radius);
+  ctx.save();
+  ctx.translate(ball.x, ball.y);
+  const grad = ctx.createRadialGradient(-3,-3,1,0,0,ball.radius);
+  grad.addColorStop(0,'#ffffff');
+  grad.addColorStop(1,'#cfd6de');
+  ctx.beginPath();
+  ctx.arc(0,0,ball.radius,0,Math.PI*2);
+  ctx.fillStyle = grad;
+  ctx.fill();
+  ctx.strokeStyle = '#333';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  // pequeños pentágonos decorativos
+  ctx.fillStyle = '#333';
+  ctx.beginPath();
+  ctx.arc(0,0,ball.radius*0.32,0,Math.PI*2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function render(){
+  ctx.clearRect(0,0,W,H);
+
+  ctx.save();
+  if(state.shakeTimer > 0){
+    const s = state.shakeTimer*18;
+    ctx.translate((Math.random()-0.5)*s, (Math.random()-0.5)*s);
+  }
+
+  // fondo general
+  ctx.fillStyle = '#0a0f1c';
+  ctx.fillRect(-20,-20,W+40,H+40);
+
+  drawStands();
+  drawField();
+  drawBall();
+  drawPlayerEntity(bot, true);
+  drawPlayerEntity(player, false);
+  drawParticles();
+
+  ctx.restore();
+}
+
+// ------------------------------------------------------------------
+// 8. LOOP PRINCIPAL
+// ------------------------------------------------------------------
+function updateTimer(dt){
+  if(!matchRunning || matchOver) return;
+  timeLeft -= dt;
+  if(timeLeft <= 0){
+    timeLeft = 0;
+    endMatch();
+  }
+  const timerBox = document.getElementById('timerBox');
+  const mm = Math.floor(timeLeft/60);
+  const ss = Math.floor(timeLeft%60).toString().padStart(2,'0');
+  timerBox.textContent = '⏱ ' + mm + ':' + ss;
+  timerBox.classList.toggle('warn', timeLeft <= 10);
+  updateDifficulty();
+}
+
+function endMatch(){
+  matchOver = true;
+  matchRunning = false;
+  sndWhistle();
+  const endScreen = document.getElementById('endScreen');
+  const title = document.getElementById('endTitle');
+  const sub = document.getElementById('endSub');
+  if(state.score.jp > state.score.bot){
+    title.textContent = '🏆 ¡Japón Gana!';
+    title.style.color = '#4ade80';
+  } else if(state.score.jp < state.score.bot){
+    title.textContent = '😔 El Bot Gana';
+    title.style.color = '#ff6b6b';
+  } else {
+    title.textContent = '🤝 Empate';
+    title.style.color = '#ffd94a';
+  }
+  sub.textContent = `Marcador final: 🇯🇵 ${state.score.jp} - ${state.score.bot} 🤖`;
+  endScreen.classList.add('show');
+}
+
+// Arranca (o reinicia) un partido nuevo usando la dificultad elegida
+function beginMatch(){
+  appMode = 'match';
+  state.score.jp = 0; state.score.bot = 0;
+  document.getElementById('scoreJP').textContent = 0;
+  document.getElementById('scoreBOT').textContent = 0;
+  timeLeft = MATCH_TIME;
+  difficultyLevel = 1;
+  bot.speed = currentDifficulty.botSpeed;
+  document.getElementById('diffBox').textContent = currentDifficulty.label + ' · Nivel 1';
+  matchOver = false;
+  matchRunning = true;
+  document.getElementById('endScreen').classList.remove('show');
+  document.getElementById('startScreen').style.display = 'none';
+  resetPositions();
+  ensureAudio();
+  sndWhistle();
+}
+
+// Al terminar un partido, "Jugar de nuevo" vuelve a mostrar el selector
+// de dificultad en vez de reiniciar directo, por si querés cambiarla.
+function goToDifficultySelect(){
+  document.getElementById('endScreen').classList.remove('show');
+  document.getElementById('startScreen').style.display = 'flex';
+}
+
+// =========================================================================
+// MENÚ PRINCIPAL: elegir entre Modo Partido y Modo Penales
+// =========================================================================
+let appMode = 'menu'; // 'menu' | 'match' | 'penalty'
+
+function showMainMenu(){
+  appMode = 'menu';
+  document.getElementById('mainMenu').classList.remove('hide');
+  document.getElementById('startScreen').style.display = 'none';
+  document.getElementById('penaltyMode').classList.remove('show');
+  matchRunning = false;
+}
+
+function openMatchDifficultySelect(){
+  appMode = 'match-select';
+  document.getElementById('mainMenu').classList.add('hide');
+  document.getElementById('startScreen').style.display = 'flex';
+}
+
+// Pausa del partido: permite salir al menú principal en cualquier momento
+function pauseMatch(){
+  if(appMode !== 'match' || matchOver) return;
+  matchRunning = false;
+  document.getElementById('pauseScreen').classList.add('show');
+}
+function resumeMatch(){
+  document.getElementById('pauseScreen').classList.remove('show');
+  if(appMode === 'match' && !matchOver) matchRunning = true;
+}
+bindTap(document.getElementById('pauseBtn'), pauseMatch);
+bindTap(document.getElementById('resumeBtn'), resumeMatch);
+bindTap(document.getElementById('pauseMenuBtn'), ()=>{
+  document.getElementById('pauseScreen').classList.remove('show');
+  showMainMenu();
+});
+
+function openPenaltyMode(){
+  appMode = 'penalty';
+  document.getElementById('mainMenu').classList.add('hide');
+  document.getElementById('penaltyMode').classList.add('show');
+  ensureAudio();
+  penIniciarSerie();
+}
+
+document.querySelectorAll('.modeBtn').forEach(btn=>{
+  bindTap(btn, ()=>{
+    const mode = btn.getAttribute('data-mode');
+    if(mode === 'match') openMatchDifficultySelect();
+    else if(mode === 'penalty') openPenaltyMode();
+  });
+});
+bindTap(document.getElementById('backToMenuBtn'), showMainMenu);
+bindTap(document.getElementById('penBackBtn'), showMainMenu);
+
+// =========================================================================
+// MODO PENALES (adaptado del mini-juego de penales de Bauti)
+// =========================================================================
+const MAX_PENALTIES = 5;
+let penGoles = 0, penTiros = 0, penJugando = true;
+const penArquero = document.getElementById('penArquero');
+const penPelota = document.getElementById('penPelota');
+const penMensaje = document.getElementById('penMensaje');
+const penArco = document.getElementById('penArco');
+
+function penIniciarSerie(){
+  penGoles = 0; penTiros = 0; penJugando = true;
+  document.getElementById('penGoles').innerHTML = 0;
+  document.getElementById('penTiros').innerHTML = 0;
+  penSetMensaje('Toca para patear');
+  penReiniciarTiro();
+}
+
+function penSetMensaje(texto){
+  penMensaje.innerHTML = texto;
+  penMensaje.classList.remove('pop');
+  void penMensaje.offsetWidth;
+  penMensaje.classList.add('pop');
+}
+
+function penPatear(clientX){
+  if(!penJugando || appMode !== 'penalty') return;
+  penJugando = false;
+  penTiros++;
+  sndKick();
+
+  let tiro;
+  const w = window.innerWidth;
+  if(clientX < w/2 - 50){ tiro = 'izquierda'; penPelota.style.left = '25%'; }
+  else if(clientX > w/2 + 50){ tiro = 'derecha'; penPelota.style.left = '75%'; }
+  else{ tiro = 'centro'; penPelota.style.left = '50%'; }
+
+  const defensa = ['izquierda','centro','derecha'];
+  const atajada = defensa[Math.floor(Math.random()*3)];
+
+  penArquero.className = '';
+  if(atajada === 'izquierda') penArquero.classList.add('penTiroIzq');
+  if(atajada === 'derecha') penArquero.classList.add('penTiroDer');
+  if(atajada === 'centro') penArquero.classList.add('penTiroCentro');
+
+  penPelota.classList.add('penSpin');
+  penPelota.style.bottom = '300px';
+
+  setTimeout(()=>{
+    penPelota.classList.remove('penSpin');
+    if(tiro === atajada){
+      penPelota.style.left = penArquero.offsetLeft + 'px';
+      penPelota.style.bottom = '120px';
+      penSetMensaje('🧤 ¡ATAJADA!');
+      sndBounce();
+    } else {
+      penPelota.style.bottom = '430px';
+      penGoles++;
+      document.getElementById('penGoles').innerHTML = penGoles;
+      penSetMensaje('¡GOOOOOOOL! 🎉');
+      sndGoal();
+    }
+    document.getElementById('penTiros').innerHTML = penTiros;
+
+    if(penTiros >= MAX_PENALTIES){
+      setTimeout(()=>{
+        penSetMensaje(`Serie: ${penGoles}/${MAX_PENALTIES} ⚽ — Tocá para jugar de nuevo`);
+        penReiniciarTiro();
+        penGoles = 0; penTiros = 0;
+        document.getElementById('penGoles').innerHTML = 0;
+        document.getElementById('penTiros').innerHTML = 0;
+      }, 1700);
+    } else {
+      setTimeout(penReiniciarTiro, 1600);
+    }
+  }, 600);
+}
+
+function penReiniciarTiro(){
+  penPelota.style.left = '50%';
+  penPelota.style.bottom = '70px';
+  penArquero.className = '';
+  if(penMensaje.innerHTML.indexOf('Serie:') === -1) penSetMensaje('Toca para patear');
+  penJugando = true;
+}
+
+// Respuesta táctil confiable para el arco (igual que el resto de los botones)
+let penLastFire = 0;
+function penFire(clientX){
+  const now = Date.now();
+  if(now - penLastFire < 500) return;
+  penLastFire = now;
+  penPatear(clientX);
+}
+penArco.addEventListener('touchend', (e)=>{
+  e.preventDefault();
+  const t = e.changedTouches[0];
+  penFire(t.clientX);
+}, {passive:false});
+penArco.addEventListener('click', (e)=> penFire(e.clientX));
+
+let lastFrame = 0;
+function loop(ts){
+  if(!lastFrame) lastFrame = ts;
+  let dt = (ts - lastFrame)/1000;
+  dt = Math.min(dt, 0.033); // clamp para evitar saltos grandes (mantener estabilidad ~60fps)
+  lastFrame = ts;
+
+  if(matchRunning && !matchOver){
+    updatePlayer(dt);
+    updateBot(dt);
+    // Resolver primero el empuje jugador/bot -> pelota, y recién después
+    // el rebote contra la pared. Si se hace al revés, un jugador pegado a
+    // la pared puede empujar la pelota hacia afuera del campo justo después
+    // de que ya rebotó, generando un ciclo infinito que la deja "clavada".
+    ballPlayerCollision(player);
+    ballPlayerCollision(bot);
+    updateBall(dt);
+    updateTimer(dt);
+  }
+  if(state.goalCelebration > 0) state.goalCelebration -= dt;
+  if(state.shakeTimer > 0) state.shakeTimer -= dt;
+  updateParticles(dt);
+
+  render();
+  requestAnimationFrame(loop);
+}
+
+// ------------------------------------------------------------------
+// INICIO / EVENTOS DE UI
+// ------------------------------------------------------------------
+// En Android, el preventDefault() global sobre touchmove a veces cancela
+// el "tap" antes de que el navegador dispare el evento click sintético,
+// dejando botones sin respuesta de forma intermitente. Para evitar esto,
+// respondemos directamente a touchend (con un pequeño debounce para no
+// disparar la acción dos veces si además llega el evento click).
+function bindTap(el, handler){
+  let lastFire = 0;
+  function fire(e){
+    const now = Date.now();
+    if(now - lastFire < 500) return;
+    lastFire = now;
+    if(e && e.cancelable) e.preventDefault();
+    handler();
+  }
+  el.addEventListener('touchend', fire, {passive:false});
+  el.addEventListener('click', fire);
+}
+
+document.querySelectorAll('.diffBtn').forEach(btn=>{
+  bindTap(btn, ()=>{
+    const key = btn.getAttribute('data-diff');
+    currentDifficulty = DIFFICULTY_PRESETS[key] || DIFFICULTY_PRESETS.normal;
+    beginMatch();
+  });
+});
+bindTap(document.getElementById('restartBtn'), goToDifficultySelect);
+bindTap(document.getElementById('endMenuBtn'), ()=>{
+  document.getElementById('endScreen').classList.remove('show');
+  showMainMenu();
+});
+
+// Prevenir scroll/zoom accidental en móviles
+document.addEventListener('touchmove', (e)=>{ e.preventDefault(); }, {passive:false});
+document.addEventListener('gesturestart', (e)=> e.preventDefault());
+
+resize();
+requestAnimationFrame(loop);
 </script>
-
 </body>
 </html>
